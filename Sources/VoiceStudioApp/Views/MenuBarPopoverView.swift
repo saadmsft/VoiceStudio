@@ -74,6 +74,7 @@ struct MenuBarPopoverView: View {
 
             HStack {
                 Button("Open Full Studio Rack") {
+                    NSApp.setActivationPolicy(.regular)
                     NSApp.activate(ignoringOtherApps: true)
                     openWindow(id: "studio-main")
                 }
