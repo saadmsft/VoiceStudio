@@ -1,4 +1,5 @@
 import AppKit
+import CoreAudio
 import SwiftUI
 import VoiceStudioCore
 
@@ -47,19 +48,34 @@ struct MenuBarPopoverView: View {
             }
             .controlSize(.small)
 
-            Picker("Preset", selection: Binding(
-                get: { vm.profile.id },
-                set: { id in
-                    if let p = vm.allPresets.first(where: { $0.id == id }) {
-                        vm.selectPreset(p)
-                    }
+            VStack(spacing: 6) {
+                fullWidthPopUpRow(
+                    title: "Input",
+                    items: vm.inputDevices.map(\.name),
+                    selectedIndex: vm.inputDevices.firstIndex(where: { $0.id == vm.selectedInputID }) ?? -1
+                ) { idx in
+                    guard vm.inputDevices.indices.contains(idx) else { return }
+                    vm.userChangedInputDevice(vm.inputDevices[idx].id)
                 }
-            )) {
-                ForEach(vm.allPresets) { p in
-                    Text(p.name).tag(p.id)
+
+                fullWidthPopUpRow(
+                    title: "Output",
+                    items: vm.outputDevices.map(\.name),
+                    selectedIndex: vm.outputDevices.firstIndex(where: { $0.id == vm.selectedOutputID }) ?? -1
+                ) { idx in
+                    guard vm.outputDevices.indices.contains(idx) else { return }
+                    vm.userChangedOutputDevice(vm.outputDevices[idx].id)
+                }
+
+                fullWidthPopUpRow(
+                    title: "Preset",
+                    items: vm.allPresets.map(\.name),
+                    selectedIndex: vm.allPresets.firstIndex(where: { $0.id == vm.profile.id }) ?? -1
+                ) { idx in
+                    guard vm.allPresets.indices.contains(idx) else { return }
+                    vm.selectPreset(vm.allPresets[idx])
                 }
             }
-            .controlSize(.small)
 
             Divider()
 
@@ -92,6 +108,23 @@ struct MenuBarPopoverView: View {
         .frame(width: 290)
     }
 
+    private func fullWidthPopUpRow(
+        title: String,
+        items: [String],
+        selectedIndex: Int,
+        onSelect: @escaping (Int) -> Void
+    ) -> some View {
+        HStack(spacing: 8) {
+            Text(title)
+                .font(.system(size: 11, weight: .medium))
+                .foregroundStyle(.secondary)
+                .frame(width: 44, alignment: .leading)
+            FullWidthPopUpButton(items: items, selectedIndex: selectedIndex, onSelect: onSelect)
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: .infinity)
+        }
+    }
+
     private func quickSlider(_ label: String, value: Binding<Float>, range: ClosedRange<Float>, text: String) -> some View {
         VStack(spacing: 2) {
             HStack {
@@ -104,6 +137,52 @@ struct MenuBarPopoverView: View {
             }
             Slider(value: value, in: range)
                 .controlSize(.mini)
+        }
+    }
+}
+
+private struct FullWidthPopUpButton: NSViewRepresentable {
+    let items: [String]
+    let selectedIndex: Int
+    let onSelect: (Int) -> Void
+
+    final class Coordinator: NSObject {
+        var onSelect: (Int) -> Void
+
+        init(onSelect: @escaping (Int) -> Void) {
+            self.onSelect = onSelect
+        }
+
+        @objc func selectionChanged(_ sender: NSPopUpButton) {
+            onSelect(sender.indexOfSelectedItem)
+        }
+    }
+
+    func makeCoordinator() -> Coordinator {
+        Coordinator(onSelect: onSelect)
+    }
+
+    func makeNSView(context: Context) -> NSPopUpButton {
+        let popup = NSPopUpButton(frame: .zero, pullsDown: false)
+        popup.controlSize = .small
+        popup.font = NSFont.systemFont(ofSize: NSFont.smallSystemFontSize)
+        popup.setContentHuggingPriority(.defaultLow, for: .horizontal)
+        popup.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+        popup.target = context.coordinator
+        popup.action = #selector(Coordinator.selectionChanged(_:))
+        return popup
+    }
+
+    func updateNSView(_ popup: NSPopUpButton, context: Context) {
+        context.coordinator.onSelect = onSelect
+        if popup.itemTitles != items {
+            popup.removeAllItems()
+            for title in items {
+                popup.menu?.addItem(NSMenuItem(title: title, action: nil, keyEquivalent: ""))
+            }
+        }
+        if selectedIndex >= 0 && selectedIndex < items.count && popup.indexOfSelectedItem != selectedIndex {
+            popup.selectItem(at: selectedIndex)
         }
     }
 }
